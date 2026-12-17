@@ -1,0 +1,395 @@
+diff --git a/src/main.rs b/src/main.rs
+index f375925..8f28883 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -499,6 +499,181 @@ fn draw_clear_level_prompt(button: &Button, time_left: f32, deleted: bool, font:
+     draw_rectangle(x + 4.0, y + 38.0, (w - 8.0) * (time_left / 3.0).clamp(0.0, 1.0), 4.0, color);
+ }
+ 
++// ---- Level packs and level list drawing ----
++
++const LIST_TOP: f32 = 125.0;
++const LIST_BOTTOM_MARGIN: f32 = 25.0;
++
++fn difficulty_color(difficulty: usize) -> Color {
++    match difficulty {
++        0 => Color::from_rgba(165, 175, 195, 255),
++        1 => Color::from_rgba(70, 180, 255, 255),
++        2 => Color::from_rgba(60, 220, 100, 255),
++        3 => Color::from_rgba(255, 215, 50, 255),
++        4 => Color::from_rgba(255, 140, 30, 255),
++        5 => Color::from_rgba(255, 75, 90, 255),
++        _ => Color::from_rgba(190, 95, 245, 255),
++    }
++}
++
++fn draw_vertical_gradient(y: f32, h: f32, top: Color, bottom: Color) {
++    let bands = 48;
++    let band_height = h / bands as f32;
++    for i in 0..bands {
++        let t = i as f32 / (bands - 1) as f32;
++        draw_rectangle(
++            0.0,
++            y + i as f32 * band_height,
++            game_width(),
++            band_height + 1.0,
++            Color::new(lerp(top.r, bottom.r, t), lerp(top.g, bottom.g, t), lerp(top.b, bottom.b, t), 1.0)
++        );
++    }
++}
++
++// Violet vault: slow light rays from below and rising twinkles
++fn draw_vault_backdrop() {
++    let time = get_time() as f32;
++    draw_vertical_gradient(0.0, game_height(), Color::from_rgba(24, 6, 54, 255), Color::from_rgba(105, 35, 165, 255));
++
++    let center = vec2(game_width() / 2.0, game_height() + 80.0);
++    let step = std::f32::consts::TAU / 22.0;
++    for i in 0..22 {
++        let angle = i as f32 * step + time * 0.05;
++        let edge = |a: f32| center + vec2(a.cos(), a.sin()) * 1600.0;
++        draw_triangle(center, edge(angle), edge(angle + step * 0.45), Color::new(0.85, 0.55, 1.0, 0.08));
++    }
++
++    for i in 0..30 {
++        let seed = i as f32;
++        let x = (seed * 211.0 + 30.0) % game_width();
++        let y = (seed * 127.0 - time * (10.0 + (i % 4) as f32 * 6.0)).rem_euclid(game_height());
++        let twinkle = 0.5 + 0.5 * (time * 2.0 + seed * 1.7).sin();
++        draw_star_shape(vec2(x, y), 3.0 + (i % 3) as f32 * 3.0, time * 0.4 + seed, Color::new(1.0, 0.9, 1.0, 0.1 + 0.25 * twinkle));
++    }
++}
++
++// Left aligned text with a drop shadow, shrunk to fit inside max_width
++fn draw_left_text(text: &str, x: f32, baseline_y: f32, mut size: u16, max_width: f32, color: Color, font: &Font) {
++    while size > 22 && measure_text(text, Some(font), size, 1.0).width > max_width {
++        size -= 1;
++    }
++    // Still too wide at the smallest size, so cut it off
++    let mut shown = text.to_string();
++    if measure_text(&shown, Some(font), size, 1.0).width > max_width {
++        while !shown.is_empty() && measure_text(&format!("{shown}..."), Some(font), size, 1.0).width > max_width {
++            shown.pop();
++        }
++        shown.push_str("...");
++    }
++    let style = |color| TextParams { font: Some(font), font_size: size, color, ..Default::default() };
++    draw_text_ex(&shown, x.round() + 3.0, baseline_y.round() + 3.0, style(Color::new(0.0, 0.0, 0.0, color.a * 0.85)));
++    draw_text_ex(&shown, x.round(), baseline_y.round(), style(color));
++}
++
++// Small dark label. Returns its width so tags can be placed side by side.
++fn draw_tag(text: &str, x: f32, y: f32, color: Color, font: &Font) -> f32 {
++    let w = measure_text(text, Some(font), 18, 1.0).width + 24.0;
++    draw_rectangle(x, y, w, 28.0, Color::new(0.0, 0.0, 0.0, 0.6));
++    draw_centered_text(text, x + w / 2.0, y + 20.0, 18, color, font);
++    w
++}
++
++// The chunky slab behind each row, matching the menu buttons
++fn draw_row_card(x: f32, y: f32, w: f32, h: f32, color: Color) {
++    let lip = 8.0;
++    let hovered = Rect::new(x, y, w, h).contains(game_mouse_position().into())
++        && game_mouse_position().1 >= LIST_TOP
++        && game_mouse_position().1 <= game_height() - LIST_BOTTOM_MARGIN;
++    let base = shade(color, if hovered { 0.72 } else { 0.56 });
++
++    draw_rectangle(x + 8.0, y + 9.0, w, h, Color::new(0.0, 0.0, 0.0, 0.3));
++    draw_rectangle(x - 4.0, y - 4.0, w + 8.0, h + 8.0, BLACK);
++    draw_rectangle(x, y, w, h - lip, base);
++    draw_rectangle(x, y + h - lip, w, lip, shade(color, 0.3));
++    draw_rectangle(x, y, w, 7.0, Color::new(1.0, 1.0, 1.0, 0.3));
++
++    // Slanted stripes on the right side
++    for i in 0..3 {
++        let sx = x + w - 330.0 + i as f32 * 38.0;
++        let (a, b) = (vec2(sx + 34.0, y + 7.0), vec2(sx + 52.0, y + 7.0));
++        let (c, d) = (vec2(sx + 18.0, y + h - lip), vec2(sx, y + h - lip));
++        let stripe = Color::new(1.0, 1.0, 1.0, 0.07);
++        draw_triangle(a, b, c, stripe);
++        draw_triangle(a, c, d, stripe);
++    }
++
++    // Color strip down the left edge
++    draw_rectangle(x, y, 10.0, h - lip, color);
++
++    // Separate tile for the difficulty face, in the margin beside the card
++    let tile_x = x - 118.0;
++    draw_rectangle(tile_x - 4.0, y - 4.0, 104.0, h + 8.0, BLACK);
++    draw_rectangle(tile_x, y, 96.0, h - lip, Color::new(0.06, 0.03, 0.14, 1.0));
++    draw_rectangle(tile_x, y + h - lip, 96.0, lip, shade(color, 0.6));
++    draw_rectangle_lines(tile_x + 3.0, y + 3.0, 90.0, h - lip - 6.0, 4.0, color);
++
++    if hovered {
++        draw_rectangle_lines(x - 4.0, y - 4.0, w + 8.0, h + 8.0, 6.0, Color::from_rgba(255, 225, 50, 255));
++    }
++}
++
++// Solid bands above and below the list so scrolled rows slide underneath them,
++// then the title and a count
++fn draw_list_frame(title: &str, count: &str, band: Color, font: &Font) {
++    let bottom = game_height() - LIST_BOTTOM_MARGIN;
++    draw_rectangle(0.0, 0.0, game_width(), LIST_TOP - 6.0, band);
++    draw_rectangle(0.0, LIST_TOP - 10.0, game_width(), 4.0, WHITE);
++    draw_rectangle(0.0, bottom + 6.0, game_width(), game_height() - bottom - 6.0, band);
++    draw_rectangle(0.0, bottom + 6.0, game_width(), 4.0, WHITE);
++
++    let center_x = game_width() / 2.0;
++    for depth in (1..=6).rev() {
++        draw_fitted_text(title, center_x + depth as f32, 78.0 + depth as f32, 58, 600.0, BLACK, font);
++    }
++    draw_fitted_text(title, center_x, 78.0, 58, 600.0, Color::from_rgba(255, 225, 50, 255), font);
++
++    draw_menu_panel(game_width() - 230.0, 30.0, 200.0, 56.0);
++    draw_fitted_text(count, game_width() - 130.0, 66.0, 24, 180.0, WHITE, font);
++}
++
++fn draw_list_scrollbar(scroll: f32, content_height: f32) {
++    let viewport = game_height() - LIST_TOP - LIST_BOTTOM_MARGIN;
++    if content_height <= viewport {
++        return;
++    }
++    let x = game_width() - 24.0;
++    let thumb = (viewport * viewport / content_height).max(40.0);
++    let t = (scroll / (content_height - viewport)).clamp(0.0, 1.0);
++    draw_rectangle(x, LIST_TOP, 12.0, viewport, Color::new(0.0, 0.0, 0.0, 0.55));
++    draw_rectangle(x + 2.0, LIST_TOP + 2.0 + (viewport - thumb - 4.0) * t, 8.0, thumb, WHITE);
++}
++
++// Shown in the middle of the screen while loading, or when there is nothing to list
++fn draw_list_status(loading: bool, title: &str, hint: &str, font: &Font) {
++    let time = get_time() as f32;
++    let center = vec2(game_width() / 2.0, game_height() / 2.0 + 20.0);
++    draw_menu_panel(center.x - 240.0, center.y - 140.0, 480.0, 280.0);
++
++    let icon = center - vec2(0.0, 45.0);
++    if loading {
++        // A cube flipping in place, like the player
++        let angle = time * 4.0;
++        for (size, color) in [(66.0, WHITE), (54.0, BLACK), (28.0, Color::from_rgba(0, 230, 60, 255))] {
++            draw_rectangle_ex(icon.x, icon.y, size, size, DrawRectangleParams { offset: vec2(0.5, 0.5), rotation: angle, color });
++        }
++    } else {
++        let a = icon + vec2(-42.0, 34.0);
++        let b = icon + vec2(0.0, -40.0);
++        let c = icon + vec2(42.0, 34.0);
++        draw_triangle(a, b, c, BLACK);
++        draw_triangle_lines(a, b, c, 4.0, WHITE);
++    }
++
++    draw_fitted_text(title, center.x, center.y + 50.0, 36, 440.0, WHITE, font);
++    draw_fitted_text(hint, center.x, center.y + 95.0, 20, 440.0, Color::new(0.75, 0.92, 1.0, 1.0), font);
++}
++
+ fn window_conf() -> Conf {
+     let small_vec = get_resized_rgba_bytes("./Resources/logo.png", 16).unwrap();
+     let medium_vec = get_resized_rgba_bytes("./Resources/logo.png", 32).unwrap();
+@@ -4071,20 +4246,12 @@ async fn main() {
+             }
+ 
+             GameState::LevelPacksMenu => {
+-                let viewport_y = 125.0;
+-                let viewport_height = game_height() - viewport_y - 25.0;
++                let viewport_y = LIST_TOP;
++                let viewport_height = game_height() - viewport_y - LIST_BOTTOM_MARGIN;
+                 let row_height = 90.0;
+                 let row_gap = 14.0;
+-                draw_text_pro(
+-                    if level_packs_loading { "Loading level packs..." }
+-                    else if level_packs.is_empty() { "No level packs found" }
+-                    else { "Level Packs" },
+-                    180.0,
+-                    95.0,
+-                    25,
+-                    menu_text_color,
+-                    &font,
+-                );
++
++                draw_vault_backdrop();
+ 
+                 for (index, pack) in level_packs.iter().enumerate() {
+                     let y = viewport_y + index as f32 * (row_height + row_gap) - level_packs_scroll;
+@@ -4092,55 +4259,70 @@ async fn main() {
+                         continue;
+                     }
+ 
+-                    draw_rectangle(170.0, y, game_width() - 210.0, row_height, GRAY);
+-                    draw_rectangle_lines(170.0, y, game_width() - 210.0, row_height, 2.0, BLACK);
++                    let color = difficulty_color(pack.difficulty as usize);
++                    let width = game_width() - 210.0;
++                    draw_row_card(170.0, y, width, row_height, color);
+                     draw_texture_ex(
+                         &difficulties[pack.difficulty as usize],
+-                        70.0,
+-                        y - 105.0,
++                        -50.0,
++                        y - 109.0,
+                         WHITE,
+                         DrawTextureParams {
+                             dest_size: Some(vec2(300.0, 300.0)),
+                             ..Default::default()
+                         },
+                     );
+-                    draw_text_pro(
+-                        &pack.name,
+-                        280.0,
+-                        y + 54.0,
+-                        25,
+-                        BLACK,
+-                        &font,
+-                    );
++                    draw_left_text(&pack.name, 210.0, y + 46.0, 34, game_width() - 434.0, WHITE, &font);
++                    draw_tag("LEVEL PACK", 210.0, y + 52.0, color, &font);
++
+                     if let Some(button) = level_pack_play_buttons.get(index) {
+-                        button.draw(false, None, 1.0, false, &font);
++                        draw_menu_button(button, Color::from_rgba(0, 230, 60, 255), 28, &font);
++                    }
++                }
++
++                draw_list_scrollbar(level_packs_scroll, level_packs.len() as f32 * (row_height + row_gap));
++
++                let count = if level_packs_loading {
++                    "Loading...".to_string()
++                } else {
++                    format!("{} {}", level_packs.len(), if level_packs.len() == 1 { "pack" } else { "packs" })
++                };
++                draw_list_frame("LEVEL PACKS", &count, Color::from_rgba(32, 10, 66, 255), &font);
++
++                if level_packs.is_empty() {
++                    if level_packs_loading {
++                        draw_list_status(true, "Loading level packs...", "Opening the vault", &font);
++                    } else {
++                        draw_list_status(false, "No level packs found", "Go back and try again", &font);
+                     }
+                 }
+ 
+-                if let Some(error) = &level_pack_view_error {
+-                    draw_text_pro(error, 180.0, 115.0, 15, RED, &font);
++                // Pop-up along the bottom while a pack is opening, or if it failed
++                let pack_message = if let Some(error) = &level_pack_view_error {
++                    Some((error.as_str(), Color::from_rgba(255, 100, 100, 255)))
+                 } else if level_pack_view_request.is_some() {
+-                    draw_text_pro("Loading pack...", 180.0, 115.0, 15, menu_text_color, &font);
++                    Some(("Loading pack...", WHITE))
++                } else {
++                    None
++                };
++                if let Some((message, color)) = pack_message {
++                    let x = game_width() / 2.0 - 250.0;
++                    let y = game_height() - 90.0;
++                    draw_rectangle(x, y, 500.0, 56.0, Color::new(0.0, 0.0, 0.0, 0.9));
++                    draw_rectangle_lines(x, y, 500.0, 56.0, 4.0, color);
++                    draw_fitted_text(message, x + 250.0, y + 36.0, 24, 470.0, color, &font);
+                 }
+ 
+-                back_button.draw(false, None, 1.0, false, &font);
++                draw_workshop_small_button(&back_button, Color::from_rgba(255, 205, 40, 255), 28, &font);
+             }
+ 
+             GameState::LevelList => {
+-                let viewport_y = 125.0;
+-                let viewport_height = game_height() - viewport_y - 25.0;
++                let viewport_y = LIST_TOP;
++                let viewport_height = game_height() - viewport_y - LIST_BOTTOM_MARGIN;
+                 let row_height = 120.0;
+                 let row_gap = 14.0;
+-                draw_text_pro(
+-                    if level_list_loading { "Loading levels..." }
+-                    else if level_list.is_empty() { "No levels found" }
+-                    else { "Levels" },
+-                    180.0,
+-                    95.0,
+-                    25,
+-                    menu_text_color,
+-                    &font,
+-                );
++
++                draw_workshop_backdrop();
+ 
+                 for (index, level) in level_list.iter().enumerate() {
+                     let y = viewport_y + index as f32 * (row_height + row_gap) - level_list_scroll;
+@@ -4148,42 +4330,70 @@ async fn main() {
+                         continue;
+                     }
+ 
+-                    draw_rectangle(170.0, y, game_width() - 210.0, row_height, GRAY);
+-                    draw_rectangle_lines(170.0, y, game_width() - 210.0, row_height, 2.0, BLACK);
++                    let color = difficulty_color(level.difficulty as usize);
++                    draw_row_card(170.0, y, game_width() - 210.0, row_height, color);
++
++                    // Unrated levels have no star count, so their face sits lower
++                    let face_offset = if level.rated { 0.0 } else { 11.0 };
+                     draw_texture_ex(
+                         &difficulties[level.difficulty as usize],
+-                        70.0,
+-                        y - 105.0,
++                        -50.0,
++                        y - 105.0 + face_offset,
+                         WHITE,
+                         DrawTextureParams {
+                             dest_size: Some(vec2(300.0, 300.0)),
+                             ..Default::default()
+                         },
+                     );
+-                    draw_text_pro(&level.name, 300.0, y + 52.0, 21, BLACK, &font);
+-                    draw_text_pro(&level.creator, 300.0, y + 80.0, 14, BLACK, &font);
+ 
+-                    // Match LevelPage: rated levels show the difficulty number and star.
++                    let text_width = game_width() - 434.0;
++                    draw_left_text(&level.name, 210.0, y + 52.0, 38, text_width, WHITE, &font);
++                    draw_left_text(&format!("by {}", level.creator), 212.0, y + 86.0, 22, text_width, Color::new(0.8, 0.94, 1.0, 1.0), &font);
++
++                    // Rated levels show the difficulty number and star
+                     if level.rated {
+-                        draw_text_pro(&level.difficulty.to_string(), 230.0, y + 114.0, 19, BLACK, &font);
++                        let number = level.difficulty.to_string();
++                        draw_rectangle(66.0, y + 81.0, 68.0, 25.0, Color::new(0.0, 0.0, 0.0, 0.75));
++                        draw_centered_text(&number, 86.0, y + 101.0, 22, WHITE, &font);
+                         draw_texture_ex(
+                             &star_texture,
+-                            120.0,
+-                            y + 20.0,
++                            102.0,
++                            y + 83.0,
+                             WHITE,
+                             DrawTextureParams {
+-                                dest_size: Some(vec2(star_texture.width() * 0.1, star_texture.height() * 0.1)),
++                                // Same crop as the main menu star counter
++                                source: Some(Rect::new(711.0, 679.0, 306.0, 274.0)),
++                                dest_size: Some(vec2(24.0, 21.5)),
+                                 ..Default::default()
+                             },
+                         );
+                     }
+ 
+                     if let Some(button) = level_list_buttons.get(index) {
+-                        button.draw(false, None, 1.0, false, &font);
++                        draw_menu_button(button, Color::from_rgba(0, 230, 60, 255), 28, &font);
+                     }
++
++                    let id = format!("ID {}", level.id);
++                    let id_width = measure_text(&id, Some(&font), 18, 1.0).width + 24.0;
++                    draw_tag(&id, game_width() - 125.0 - id_width / 2.0, y + 79.0, Color::new(1.0, 1.0, 1.0, 0.75), &font);
+                 }
+ 
+-                back_button.draw(false, None, 1.0, false, &font);
++                draw_list_scrollbar(level_list_scroll, level_list.len() as f32 * (row_height + row_gap));
++
++                let count = if level_list_loading {
++                    "Loading...".to_string()
++                } else {
++                    format!("{} {}", level_list.len(), if level_list.len() == 1 { "level" } else { "levels" })
++                };
++                draw_list_frame("LEVELS", &count, Color::from_rgba(6, 26, 66, 255), &font);
++
++                if level_list_loading {
++                    draw_list_status(true, "Loading levels...", "Fetching from the server", &font);
++                } else if level_list.is_empty() {
++                    draw_list_status(false, "No levels found", "Try a different search", &font);
++                }
++
++                draw_workshop_small_button(&back_button, Color::from_rgba(255, 205, 40, 255), 28, &font);
+             }
+         }
+ 

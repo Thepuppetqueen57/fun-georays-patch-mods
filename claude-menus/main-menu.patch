@@ -1,0 +1,404 @@
+diff --git a/src/main.rs b/src/main.rs
+index 808bb50..8ae0e47 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -33,6 +33,209 @@ const MAX_FPS: f64 = 240.0;
+ 
+ const MAX_TICKS_PER_FRAME: f32 = 20.0;
+ 
++// ---- Main menu drawing ----
++
++const MENU_GROUND_Y: f32 = 636.0;
++
++fn draw_centered_text(text: &str, center_x: f32, baseline_y: f32, size: u16, color: Color, font: &Font) {
++    let width = measure_text(text, Some(font), size, 1.0).width;
++    draw_text_ex(
++        text,
++        (center_x - width / 2.0).round(),
++        baseline_y.round(),
++        TextParams { font: Some(font), font_size: size, color, ..Default::default() }
++    );
++}
++
++fn shade(color: Color, amount: f32) -> Color {
++    Color::new(color.r * amount, color.g * amount, color.b * amount, color.a)
++}
++
++// Sunset gradient, slowly turning light rays and drifting squares
++fn draw_menu_backdrop() {
++    let time = get_time() as f32;
++
++    let top = Color::from_rgba(18, 8, 48, 255);
++    let bottom = Color::from_rgba(150, 30, 110, 255);
++    let bands = 48;
++    let band_height = game_height() / bands as f32;
++    for i in 0..bands {
++        let t = i as f32 / (bands - 1) as f32;
++        draw_rectangle(
++            0.0,
++            i as f32 * band_height,
++            game_width(),
++            band_height + 1.0,
++            Color::new(lerp(top.r, bottom.r, t), lerp(top.g, bottom.g, t), lerp(top.b, bottom.b, t), 1.0)
++        );
++    }
++
++    let center = vec2(game_width() / 2.0, 210.0);
++    let ray_count = 18;
++    let step = std::f32::consts::TAU / ray_count as f32;
++    for i in 0..ray_count {
++        let angle = i as f32 * step + time * 0.08;
++        let edge = |a: f32| center + vec2(a.cos(), a.sin()) * 1200.0;
++        draw_triangle(center, edge(angle), edge(angle + step * 0.45), Color::new(1.0, 0.55, 0.8, 0.09));
++    }
++
++    // Glow behind the title
++    for i in 1..=8 {
++        draw_circle(center.x, center.y, i as f32 * 34.0, Color::new(1.0, 0.5, 0.6, 0.025));
++    }
++
++    for i in 0..36 {
++        let seed = i as f32;
++        let size = 4.0 + (i % 4) as f32 * 4.0;
++        let speed = 8.0 + size * 2.0;
++        let x = (seed * 197.0 - time * speed).rem_euclid(game_width() + 40.0) - 20.0;
++        let y = (seed * 113.0) % (MENU_GROUND_Y - 30.0);
++        let alpha = 0.18 + 0.14 * (time * 1.5 + seed).sin();
++        draw_rectangle(x, y, size, size, Color::new(1.0, 1.0, 1.0, alpha));
++    }
++}
++
++// A cube that runs along the bottom of the screen and hops over spikes.
++// It is only decoration and is computed entirely from the clock.
++fn draw_menu_runner(ground: &Texture2D, cube: &Texture2D) {
++    let distance = (get_time() * 330.0) as f32;
++    let cube_x = 230.0;
++    let size = 44.0;
++    let spacing = 470.0;
++    let jump_half_width = 110.0;
++
++    let mut jump_height = 0.0;
++    let mut rotation = 0.0;
++
++    for i in 0..4 {
++        let spike_x = (i as f32 * spacing - distance).rem_euclid(spacing * 4.0) - 100.0;
++
++        let points = [
++            vec2(spike_x - 21.0, MENU_GROUND_Y),
++            vec2(spike_x, MENU_GROUND_Y - 40.0),
++            vec2(spike_x + 21.0, MENU_GROUND_Y)
++        ];
++        draw_triangle(points[0], points[1], points[2], BLACK);
++        draw_triangle_lines(points[0], points[1], points[2], 3.0, WHITE);
++
++        let offset = spike_x - cube_x;
++        if offset.abs() < jump_half_width {
++            let t = offset / jump_half_width;
++            jump_height = 72.0 * (1.0 - t * t);
++            rotation = (1.0 - t) * 0.5 * std::f32::consts::FRAC_PI_2;
++        }
++    }
++
++    for i in 0..(game_width() / 120.0) as i32 + 2 {
++        draw_texture_ex(
++            ground,
++            i as f32 * 120.0 - distance % 120.0,
++            MENU_GROUND_Y,
++            Color::from_rgba(90, 40, 170, 255),
++            DrawTextureParams { dest_size: Some(vec2(121.0, 121.0)), ..Default::default() }
++        );
++    }
++    draw_rectangle(0.0, MENU_GROUND_Y - 2.0, game_width(), 4.0, WHITE);
++
++    // Trail
++    for i in 1..7 {
++        let trail_size = size * (1.0 - i as f32 * 0.13);
++        draw_rectangle(
++            cube_x - size / 2.0 - i as f32 * 22.0,
++            MENU_GROUND_Y - size / 2.0 - jump_height * 0.85 - trail_size / 2.0,
++            trail_size,
++            trail_size,
++            Color::new(0.0, 1.0, 0.6, 0.3 - i as f32 * 0.04)
++        );
++    }
++
++    draw_texture_ex(
++        cube,
++        cube_x - size / 2.0,
++        MENU_GROUND_Y - size - jump_height,
++        WHITE,
++        DrawTextureParams { dest_size: Some(vec2(size, size)), rotation, ..Default::default() }
++    );
++}
++
++fn draw_menu_title(logo: &Texture2D, font: &Font) {
++    let time = get_time() as f32;
++    let center_x = game_width() / 2.0;
++    let bob = (time * 1.6).sin() * 5.0;
++
++    // Logo badge, rocking gently above the title
++    let logo_size = 68.0;
++    let logo_rotation = (time * 1.1).sin() * 0.12;
++    for (size, color) in [(logo_size + 14.0, BLACK), (logo_size + 6.0, WHITE)] {
++        draw_rectangle_ex(
++            center_x,
++            70.0 + bob,
++            size,
++            size,
++            DrawRectangleParams { offset: vec2(0.5, 0.5), rotation: logo_rotation, color }
++        );
++    }
++    draw_texture_ex(
++        logo,
++        center_x - logo_size / 2.0,
++        70.0 - logo_size / 2.0 + bob,
++        WHITE,
++        DrawTextureParams {
++            dest_size: Some(vec2(logo_size, logo_size)),
++            rotation: logo_rotation,
++            ..Default::default()
++        }
++    );
++
++    for depth in (1..=6).rev() {
++        draw_centered_text("GEOMETRY", center_x + depth as f32, 188.0 + bob + depth as f32, 54, BLACK, font);
++    }
++    draw_centered_text("GEOMETRY", center_x, 188.0 + bob, 54, WHITE, font);
++
++    for depth in (1..=11).rev() {
++        let color = if depth > 8 { BLACK } else { Color::from_rgba(255, 70, 90, 255) };
++        draw_centered_text("RAYS", center_x + depth as f32, 326.0 + bob + depth as f32, 112, color, font);
++    }
++    draw_centered_text("RAYS", center_x, 326.0 + bob, 112, Color::from_rgba(255, 225, 50, 255), font);
++}
++
++// Chunky 3D button. Uses the button's own hover and press animation values,
++// so clicking behaves exactly as before.
++fn draw_menu_button(button: &Button, color: Color, font_size: u16, font: &Font) {
++    let grow_x = button.rect.w * (button.hover_scale - 1.0) * 0.5;
++    let grow_y = button.rect.h * (button.hover_scale - 1.0) * 0.5;
++    let lip = 10.0;
++    let press = button.press_offset * 2.0;
++
++    let x = button.rect.x - grow_x;
++    let y = button.rect.y - grow_y + press;
++    let w = button.rect.w + grow_x * 2.0;
++    let h = button.rect.h + grow_y * 2.0 - lip;
++
++    // Outline and side of the slab
++    draw_rectangle(x - 5.0, y - 5.0, w + 10.0, h + lip - press + 10.0, BLACK);
++    draw_rectangle(x, y + h, w, lip - press, shade(color, 0.45));
++
++    // Face, brightening on hover, with a highlight along the top
++    let lift = button.animation_timer * 0.25;
++    let face = Color::new(
++        lerp(color.r, 1.0, lift),
++        lerp(color.g, 1.0, lift),
++        lerp(color.b, 1.0, lift),
++        1.0
++    );
++    draw_rectangle(x, y, w, h, face);
++    draw_rectangle(x, y, w, h * 0.14, Color::new(1.0, 1.0, 1.0, 0.45));
++    draw_rectangle(x, y + h * 0.82, w, h * 0.18, Color::new(0.0, 0.0, 0.0, 0.14));
++
++    draw_centered_text(&button.text, x + w / 2.0, y + h / 2.0 + font_size as f32 * 0.45, font_size, BLACK, font);
++}
++
++fn draw_menu_panel(x: f32, y: f32, w: f32, h: f32) {
++    draw_rectangle(x, y, w, h, Color::new(0.0, 0.0, 0.0, 0.55));
++    draw_rectangle_lines(x, y, w, h, 4.0, Color::new(1.0, 1.0, 1.0, 0.35));
++}
++
+ fn window_conf() -> Conf {
+     let small_vec = get_resized_rgba_bytes("./Resources/logo.png", 16).unwrap();
+     let medium_vec = get_resized_rgba_bytes("./Resources/logo.png", 32).unwrap();
+@@ -76,20 +279,20 @@ async fn main() {
+ 
+     // Buttons
+     let mut play_button = Button::new(
+-        || game_width() as f32 / 2.0 - 100.0,
+-        || game_height() as f32 / 2.0 - 50.0,
+-        || 200.0,
+-        || 70.0,
++        || game_width() / 2.0 - 120.0,
++        || 372.0,
++        || 240.0,
++        || 150.0,
+         "Play",
+         20,
+         false
+     );
+ 
+     let mut creator_button = Button::new(
+-        || game_width() as f32 / 2.0 - 100.0,
+-        || game_height() as f32 / 2.0 + 30.0,
+-        || 200.0,
+-        || 70.0,
++        || game_width() / 2.0 - 430.0,
++        || 402.0,
++        || 260.0,
++        || 100.0,
+         "Custom Levels",
+         15,
+         false
+@@ -465,20 +668,20 @@ async fn main() {
+     );
+ 
+     let mut account_button = Button::new(
+-        || game_width() - 210.0,
+-        || 10.0,
++        || game_width() - 224.0,
++        || 24.0,
+         || 200.0,
+-        || 70.0,
++        || 60.0,
+         "Account",
+         20,
+         false
+     );
+ 
+     let mut chat_button = Button::new(
+-        || 10.0,
+-        || game_height() - 80.0,
+-        || 200.0,
+-        || 70.0,
++        || game_width() / 2.0 + 170.0,
++        || 402.0,
++        || 260.0,
++        || 100.0,
+         "Chat",
+         20,
+         false
+@@ -2579,94 +2782,52 @@ async fn main() {
+ 
+         match game_state {
+             GameState::Menu => {
+-                draw_rectangle(
+-                    ((game_width() / 2.0) - ((logo_texture.width() * 0.13) / 2.0)) - 10.0,
+-                    50.0 - 10.0,
+-                    (logo_texture.width() * 0.13) + 20.0,
+-                    (logo_texture.height() * 0.13) + 20.0,
+-                    BLACK
+-                );
+-
+-                draw_texture_ex(
+-                    &logo_texture,
+-                    (game_width() / 2.0) - ((logo_texture.width() * 0.13) / 2.0),
+-                    50.0,
+-                    WHITE,
+-                    DrawTextureParams {
+-                        dest_size: Some(vec2(
+-                            logo_texture.width() * 0.13,
+-                            logo_texture.height() * 0.13
+-                        )),
+-                        source: None,
+-                        rotation: 0.0,
+-                        flip_x: false,
+-                        flip_y: false,
+-                        pivot: None
+-                    }
+-                );
+-
+-                draw_text_pro(
+-                    "Geometry Rays",
+-                    game_width() as f32 / 2.0 - measure_text_ex("Geometry Rays", 40, &font) / 2.0,
+-                    120.0 + game_height() as f32 / 7.0,
+-                    40,
+-                    menu_text_color,
+-                    &font
+-                );
++                draw_menu_backdrop();
++                draw_menu_runner(&grnd_texture, &cube_texture);
++                draw_menu_title(&logo_texture, &font);
+ 
+                 if !old_theme {
+-                    draw_text_pro(
+-                        "Fyre",
+-                        game_width() as f32 / 2.0 - measure_text_ex("Fyre", 20, &font) / 2.0,
+-                        170.0 + game_height() as f32 / 7.0,
+-                        20,
+-                        ORANGE,
+-                        &font
+-                    );
++                    draw_centered_text("Fyre", game_width() / 2.0, 352.0, 18, ORANGE, &font);
+                 }
+ 
+-                draw_text_pro(
+-                    &format!("Version: {}", version),
+-                    20.0,
+-                    40.0,
+-                    15,
+-                    menu_text_color,
+-                    &font
+-                );
++                draw_menu_button(&play_button, Color::from_rgba(0, 230, 60, 255), 50, &font);
++                draw_menu_button(&creator_button, Color::from_rgba(0, 220, 235, 255), 19, &font);
++                draw_menu_button(&chat_button, Color::from_rgba(255, 90, 170, 255), 30, &font);
++                draw_menu_button(&account_button, Color::from_rgba(255, 205, 40, 255), 22, &font);
+ 
+-                draw_text_pro(
+-                    &format!("Latest Version: {}", latest_version),
+-                    20.0,
+-                    70.0,
+-                    15,
+-                    menu_text_color,
+-                    &font
++                // Star counter, next to the account button
++                draw_menu_panel(game_width() - 396.0, 24.0, 156.0, 60.0);
++                draw_texture_ex(
++                    &star_texture,
++                    game_width() - 382.0,
++                    34.0,
++                    WHITE,
++                    DrawTextureParams {
++                        // star.png has wide transparent margins, so crop to the star
++                        source: Some(Rect::new(711.0, 679.0, 306.0, 274.0)),
++                        dest_size: Some(vec2(44.0, 39.0)),
++                        ..Default::default()
++                    }
+                 );
++                draw_centered_text(&stars.to_string(), game_width() - 288.0, 65.0, 30, WHITE, &font);
+ 
+-                draw_text_pro(
+-                    &format!("Stars: {}", stars),
+-                    20.0,
+-                    100.0,
+-                    15,
+-                    menu_text_color,
+-                    &font
+-                );
++                // Versions. The latest version can be a long error message when
++                // the server is unreachable, so cut it off.
++                let latest_short: String = latest_version.trim().chars().take(12).collect();
++                draw_menu_panel(24.0, 24.0, 290.0, 60.0);
++                draw_text_pro(&format!("Version: {}", version), 40.0, 49.0, 16, WHITE, &font);
++                draw_text_pro(&format!("Latest: {}", latest_short), 40.0, 72.0, 16, GRAY, &font);
+ 
+                 if cfg!(debug_assertions) {
+                     draw_text_pro(
+                         "Developer Build",
+-                        game_width() - measure_text_ex("Developer Build", 30, &font) - 10.0,
+-                        game_height() - 10.0,
+-                        30,
++                        game_width() - measure_text_ex("Developer Build", 20, &font) - 12.0,
++                        game_height() - 12.0,
++                        20,
+                         GREEN,
+                         &font
+                     );
+                 }
+-
+-                play_button.draw(false, None, 1.0, false, &font);
+-                creator_button.draw(false, None, 1.0, false, &font);
+-                account_button.draw(false, None, 1.0, false, &font);
+-                chat_button.draw(false, None, 1.0, false, &font);
+             }
+ 
+             GameState::LevelSelect => {
+@@ -3805,4 +3966,4 @@ async fn main() {
+ 
+     let _ = std::fs::write(&save_path, save_string);
+     let _ = std::fs::write(&new_completions_path, new_completions);
+-}
++}
+\ No newline at end of file

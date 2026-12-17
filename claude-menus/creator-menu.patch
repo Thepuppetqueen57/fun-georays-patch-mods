@@ -1,0 +1,339 @@
+diff --git a/src/main.rs b/src/main.rs
+index 8ae0e47..f375925 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -236,6 +236,269 @@ fn draw_menu_panel(x: f32, y: f32, w: f32, h: f32) {
+     draw_rectangle_lines(x, y, w, h, 4.0, Color::new(1.0, 1.0, 1.0, 0.35));
+ }
+ 
++// ---- Creator menu drawing ----
++
++const WORKSHOP_FLOOR_Y: f32 = 660.0;
++
++// Draws centered text, shrinking it if it would be wider than max_width
++fn draw_fitted_text(text: &str, center_x: f32, baseline_y: f32, mut size: u16, max_width: f32, color: Color, font: &Font) {
++    while size > 8 && measure_text(text, Some(font), size, 1.0).width > max_width {
++        size -= 1;
++    }
++    draw_centered_text(text, center_x, baseline_y, size, color, font);
++}
++
++// Scrolling blueprint paper with faint level pieces floating on it
++fn draw_workshop_backdrop() {
++    let time = get_time() as f32;
++    let top = Color::from_rgba(6, 22, 58, 255);
++    let bottom = Color::from_rgba(14, 80, 140, 255);
++    let bands = 48;
++    let band_height = game_height() / bands as f32;
++    for i in 0..bands {
++        let t = i as f32 / (bands - 1) as f32;
++        draw_rectangle(
++            0.0,
++            i as f32 * band_height,
++            game_width(),
++            band_height + 1.0,
++            Color::new(lerp(top.r, bottom.r, t), lerp(top.g, bottom.g, t), lerp(top.b, bottom.b, t), 1.0)
++        );
++    }
++
++    // Grid, using the same 40px cell as the editor. Every fifth line is heavier.
++    let cell = 40.0;
++    let scroll = (time * 12.0) % (cell * 5.0);
++    for i in 0..(game_width() / cell) as i32 + 7 {
++        let x = i as f32 * cell - scroll;
++        let alpha = if i % 5 == 0 { 0.16 } else { 0.06 };
++        draw_line(x, 0.0, x, game_height(), 1.0, Color::new(0.7, 0.9, 1.0, alpha));
++    }
++    for i in 0..(game_height() / cell) as i32 + 1 {
++        let y = i as f32 * cell;
++        let alpha = if i % 5 == 0 { 0.16 } else { 0.06 };
++        draw_line(0.0, y, game_width(), y, 1.0, Color::new(0.7, 0.9, 1.0, alpha));
++    }
++
++    // Outlines of blocks and spikes drifting upwards
++    let ink = Color::new(0.7, 0.9, 1.0, 0.16);
++    for i in 0..14 {
++        let seed = i as f32;
++        let size = 24.0 + (i % 3) as f32 * 14.0;
++        let x = (seed * 263.0 + 40.0) % game_width();
++        let y = (seed * 151.0 - time * (10.0 + size * 0.3)).rem_euclid(game_height() + 120.0) - 60.0;
++        let angle = time * 0.3 * if i % 2 == 0 { 1.0 } else { -1.0 } + seed;
++        let corners = if i % 3 == 0 { 3 } else { 4 };
++        let point = |n: i32| {
++            let a = angle + n as f32 * std::f32::consts::TAU / corners as f32;
++            vec2(x + a.cos() * size * 0.7, y + a.sin() * size * 0.7)
++        };
++        for n in 0..corners {
++            let (a, b) = (point(n), point(n + 1));
++            draw_line(a.x, a.y, b.x, b.y, 2.0, ink);
++        }
++    }
++}
++
++// A little level that builds itself along the bottom of the screen, then
++// starts over. It is only decoration and is computed entirely from the clock.
++fn draw_workshop_build_strip() {
++    // (column, row, is_spike)
++    const PIECES: [(u8, u8, bool); 20] = [
++        (1, 0, false), (2, 0, false), (3, 0, true), (5, 0, false), (6, 0, false),
++        (6, 1, false), (7, 0, true), (8, 0, true), (10, 0, false), (11, 0, false),
++        (11, 1, false), (11, 2, false), (12, 0, true), (14, 0, false), (15, 0, false),
++        (15, 1, true), (17, 0, true), (19, 0, false), (20, 0, false), (20, 1, false),
++    ];
++    let cell = 40.0;
++    let step = 0.28;
++    let cycle = PIECES.len() as f32 * step + 3.0;
++    let clock = get_time() as f32 % cycle;
++    let fade = ((cycle - clock) / 0.6).min(1.0);
++
++    draw_rectangle(0.0, WORKSHOP_FLOOR_Y, game_width(), game_height() - WORKSHOP_FLOOR_Y, Color::new(0.0, 0.03, 0.1, 0.6));
++    draw_line(0.0, WORKSHOP_FLOOR_Y, game_width(), WORKSHOP_FLOOR_Y, 3.0, WHITE);
++
++    for (i, &(column, row, is_spike)) in PIECES.iter().enumerate() {
++        let age = clock - i as f32 * step;
++        if age < 0.0 {
++            break;
++        }
++        let drop = (1.0 - age / 0.22).max(0.0);
++        let x = column as f32 * cell;
++        let y = WORKSHOP_FLOOR_Y - (row as f32 + 1.0) * cell - drop * drop * 50.0;
++        let fill = Color::new(0.02, 0.06, 0.16, fade);
++        let edge = Color::new(1.0, 1.0, 1.0, fade);
++
++        if is_spike {
++            let a = vec2(x + 2.0, y + cell);
++            let b = vec2(x + cell / 2.0, y + 4.0);
++            let c = vec2(x + cell - 2.0, y + cell);
++            draw_triangle(a, b, c, fill);
++            draw_triangle_lines(a, b, c, 2.0, edge);
++        } else {
++            draw_rectangle(x, y, cell, cell, fill);
++            draw_rectangle_lines(x + 1.0, y + 1.0, cell - 2.0, cell - 2.0, 4.0, edge);
++        }
++
++        // Selection box around the newest piece, like the editor
++        let newest = i + 1 == PIECES.len() || age < step;
++        if newest && age < step * 2.0 {
++            draw_rectangle_lines(x - 4.0, y - 4.0, cell + 8.0, cell + 8.0, 4.0, Color::new(0.2, 1.0, 0.4, fade));
++        }
++    }
++}
++
++fn draw_workshop_title(font: &Font) {
++    let center_x = game_width() / 2.0;
++    for depth in (1..=7).rev() {
++        draw_fitted_text("LEVEL WORKSHOP", center_x + depth as f32, 138.0 + depth as f32, 66, 780.0, BLACK, font);
++    }
++    draw_fitted_text("LEVEL WORKSHOP", center_x, 138.0, 66, 780.0, Color::from_rgba(255, 225, 50, 255), font);
++    draw_fitted_text("Build it. Share it. Beat it.", center_x, 190.0, 22, 600.0, Color::new(0.75, 0.92, 1.0, 1.0), font);
++}
++
++fn draw_star_shape(center: Vec2, radius: f32, angle: f32, color: Color) {
++    let point = |i: i32| {
++        let a = angle - std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
++        let r = if i % 2 == 0 { radius } else { radius * 0.45 };
++        center + vec2(a.cos(), a.sin()) * r
++    };
++    for i in 0..10 {
++        draw_triangle(center, point(i), point(i + 1), color);
++    }
++}
++
++// Icons. `hover` goes from 0 to 1 and drives each one's animation.
++fn draw_create_icon(center: Vec2, hover: f32, time: f32) {
++    let size = 66.0;
++    let x = center.x - size / 2.0 - 10.0;
++    let y = center.y - size / 2.0 + 8.0;
++    draw_rectangle(x - 5.0, y - 5.0, size + 10.0, size + 10.0, BLACK);
++    draw_rectangle(x, y, size, size, WHITE);
++    draw_rectangle(x + 14.0, y + 14.0, size - 28.0, size - 28.0, BLACK);
++
++    // Plus badge, spinning on hover
++    let badge = vec2(x + size + 4.0, y - 2.0);
++    draw_circle(badge.x, badge.y, 24.0, BLACK);
++    draw_circle(badge.x, badge.y, 19.0, Color::from_rgba(255, 225, 50, 255));
++    let angle = hover * std::f32::consts::FRAC_PI_2 + (time * 2.0).sin() * 0.08;
++    for turn in [0.0, std::f32::consts::FRAC_PI_2] {
++        let arm = vec2((angle + turn).cos(), (angle + turn).sin()) * 12.0;
++        draw_line(badge.x - arm.x, badge.y - arm.y, badge.x + arm.x, badge.y + arm.y, 7.0, BLACK);
++    }
++}
++
++fn draw_featured_icon(center: Vec2, hover: f32, time: f32) {
++    let angle = (time * 1.5).sin() * 0.1 + hover * std::f32::consts::TAU / 5.0;
++    draw_star_shape(center, 56.0, angle, BLACK);
++    draw_star_shape(center, 45.0, angle, Color::from_rgba(255, 225, 50, 255));
++    for (i, offset) in [vec2(-58.0, -30.0), vec2(56.0, -38.0), vec2(52.0, 30.0)].into_iter().enumerate() {
++        let twinkle = 0.5 + 0.5 * (time * 4.0 + i as f32 * 2.1).sin();
++        draw_star_shape(center + offset, 6.0 + twinkle * (4.0 + hover * 5.0), 0.0, WHITE);
++    }
++}
++
++fn draw_search_icon(center: Vec2, hover: f32, time: f32) {
++    // The glass sweeps in a small circle while hovered
++    let sweep = vec2((time * 5.0).cos(), (time * 5.0).sin()) * 7.0 * hover;
++    let lens = center + vec2(-10.0, -8.0) + sweep;
++    let handle_start = lens + vec2(24.0, 24.0);
++    let handle_end = lens + vec2(52.0, 52.0);
++    draw_line(handle_start.x, handle_start.y, handle_end.x, handle_end.y, 22.0, BLACK);
++    draw_circle(lens.x, lens.y, 41.0, BLACK);
++    draw_circle(lens.x, lens.y, 35.0, WHITE);
++    draw_circle(lens.x, lens.y, 24.0, BLACK);
++    draw_circle(lens.x, lens.y, 20.0, Color::from_rgba(150, 230, 255, 255));
++    draw_line(lens.x - 11.0, lens.y - 3.0, lens.x - 3.0, lens.y - 11.0, 5.0, WHITE);
++    draw_line(handle_start.x + 4.0, handle_start.y + 4.0, handle_end.x - 3.0, handle_end.y - 3.0, 10.0, WHITE);
++}
++
++fn draw_packs_icon(center: Vec2, hover: f32, _time: f32) {
++    let colors = [
++        Color::from_rgba(255, 90, 110, 255),
++        Color::from_rgba(255, 225, 50, 255),
++        WHITE,
++    ];
++    // Drawn back to front, fanning apart on hover
++    for (i, color) in colors.into_iter().enumerate() {
++        let layer = i as f32 - 1.0;
++        let x = center.x - 44.0 - layer * (10.0 + hover * 6.0);
++        let y = center.y - 26.0 + layer * (18.0 + hover * 8.0);
++        draw_rectangle(x - 5.0, y - 5.0, 98.0, 62.0, BLACK);
++        draw_rectangle(x, y, 88.0, 52.0, color);
++    }
++    draw_star_shape(center + vec2(-10.0 - hover * 6.0, 18.0 + hover * 8.0), 17.0, 0.0, BLACK);
++}
++
++// Large square tile. Stays inside the button's rect, so the click area matches.
++fn draw_workshop_card(button: &Button, color: Color, icon: fn(Vec2, f32, f32), font: &Font) {
++    let grow_x = button.rect.w * (button.hover_scale - 1.0) * 0.5;
++    let grow_y = button.rect.h * (button.hover_scale - 1.0) * 0.5;
++    let lip = 12.0;
++    let press = button.press_offset * 2.0;
++    let hover = button.animation_timer.clamp(0.0, 1.0);
++
++    let x = button.rect.x - grow_x;
++    let y = button.rect.y - grow_y + press;
++    let w = button.rect.w + grow_x * 2.0;
++    let h = button.rect.h + grow_y * 2.0 - lip;
++
++    // Drop shadow, outline and side of the slab
++    draw_rectangle(x + 8.0, y + 12.0 - press, w, h + lip, Color::new(0.0, 0.0, 0.0, 0.3));
++    draw_rectangle(x - 5.0, y - 5.0, w + 10.0, h + lip - press + 10.0, BLACK);
++    draw_rectangle(x, y + h, w, lip - press, shade(color, 0.45));
++
++    let lift = hover * 0.2;
++    let face = Color::new(lerp(color.r, 1.0, lift), lerp(color.g, 1.0, lift), lerp(color.b, 1.0, lift), 1.0);
++    draw_rectangle(x, y, w, h, face);
++    draw_rectangle(x, y, w, h * 0.08, Color::new(1.0, 1.0, 1.0, 0.45));
++
++    icon(vec2(x + w / 2.0, y + h * 0.42), hover, get_time() as f32);
++
++    // Name plate
++    let plate_h = 46.0;
++    draw_rectangle(x, y + h - plate_h, w, plate_h, Color::new(0.0, 0.0, 0.0, 0.75));
++    draw_fitted_text(&button.text, x + w / 2.0, y + h - plate_h / 2.0 + 9.0, 26, w - 20.0, WHITE, font);
++
++    // Yellow corner brackets when hovered
++    if hover > 0.01 {
++        let gold = Color::new(1.0, 0.88, 0.2, hover);
++        let out = 14.0;
++        let bottom = button.rect.y + button.rect.h + grow_y + out;
++        for (cx, dx) in [(x - out, 1.0), (x + w + out, -1.0)] {
++            for (cy, dy) in [(button.rect.y - grow_y - out, 1.0), (bottom, -1.0)] {
++                draw_line(cx, cy, cx + 26.0 * dx, cy, 5.0, gold);
++                draw_line(cx, cy, cx, cy + 26.0 * dy, 5.0, gold);
++            }
++        }
++    }
++}
++
++// Back, keybinds and clear buttons: the main menu slab, with text that fits
++fn draw_workshop_small_button(button: &Button, color: Color, font_size: u16, font: &Font) {
++    let mut size = font_size;
++    while size > 8 && measure_text(&button.text, Some(font), size, 1.0).width > button.rect.w - 24.0 {
++        size -= 1;
++    }
++    draw_menu_button(button, color, size, font);
++}
++
++// Message above the clear button, with a bar showing the time left
++fn draw_clear_level_prompt(button: &Button, time_left: f32, deleted: bool, font: &Font) {
++    let (text, color) = if deleted {
++        ("Level Deleted", Color::from_rgba(255, 80, 80, 255))
++    } else {
++        ("Click again to delete level", WHITE)
++    };
++    let w = 300.0;
++    let x = button.rect.x + button.rect.w - w;
++    let y = button.rect.y - 62.0;
++    draw_menu_panel(x, y, w, 46.0);
++    draw_fitted_text(text, x + w / 2.0, y + 29.0, 20, w - 20.0, color, font);
++    draw_rectangle(x + 4.0, y + 38.0, (w - 8.0) * (time_left / 3.0).clamp(0.0, 1.0), 4.0, color);
++}
++
+ fn window_conf() -> Conf {
+     let small_vec = get_resized_rgba_bytes("./Resources/logo.png", 16).unwrap();
+     let medium_vec = get_resized_rgba_bytes("./Resources/logo.png", 32).unwrap();
+@@ -3136,32 +3399,40 @@ async fn main() {
+             }
+ 
+             GameState::CreatorMenu => {
+-                back_button.draw(false, None, 1.0, false, &font);
+-                editor_keybinds_button.draw(false, None, 1.0, false, &font);
+-                clear_level_button.draw(false, None, 1.0, false, &font);
+-                if clear_level_confirmation_timer > 0.0 {
+-                    let prompt = if clear_level_deleted_message {
+-                        "Level Deleted"
+-                    } else {
+-                        "Click again to delete level"
+-                    };
+-                    let prompt_size = measure_text(prompt, Some(&font), 20, 1.0);
+-                    draw_text_ex(
+-                        prompt,
+-                        clear_level_button.rect.x + (clear_level_button.rect.w - prompt_size.width) / 2.0,
+-                        clear_level_button.rect.y - 10.0,
+-                        TextParams {
+-                            font: Some(&font),
+-                            font_size: 20,
+-                            color: if clear_level_deleted_message { RED } else { WHITE },
+-                            ..Default::default()
+-                        },
++                draw_workshop_backdrop();
++                draw_workshop_build_strip();
++                draw_workshop_title(&font);
++
++                draw_workshop_card(&create_button, Color::from_rgba(0, 215, 80, 255), draw_create_icon, &font);
++                draw_workshop_card(&featured_button, Color::from_rgba(255, 140, 30, 255), draw_featured_icon, &font);
++                draw_workshop_card(&search_button, Color::from_rgba(0, 190, 235, 255), draw_search_icon, &font);
++                draw_workshop_card(&level_packs_button, Color::from_rgba(170, 80, 245, 255), draw_packs_icon, &font);
++
++                // One-line description under each card
++                for (button, caption) in [
++                    (&create_button, "Open the editor"),
++                    (&featured_button, "Hand-picked levels"),
++                    (&search_button, "Find any level"),
++                    (&level_packs_button, "Curated collections"),
++                ] {
++                    draw_fitted_text(
++                        caption,
++                        button.rect.x + button.rect.w / 2.0,
++                        button.rect.y + button.rect.h + 48.0,
++                        18,
++                        230.0,
++                        Color::new(0.75, 0.92, 1.0, 1.0),
++                        &font
+                     );
+                 }
+-                featured_button.draw(false, None, 1.0, false, &font);
+-                create_button.draw(false, None, 1.0, false, &font);
+-                search_button.draw(false, None, 1.0, false, &font);
+-                level_packs_button.draw(false, None, 1.0, false, &font);
++
++                draw_workshop_small_button(&back_button, Color::from_rgba(255, 205, 40, 255), 28, &font);
++                draw_workshop_small_button(&editor_keybinds_button, Color::from_rgba(215, 230, 245, 255), 18, &font);
++                draw_workshop_small_button(&clear_level_button, Color::from_rgba(255, 85, 85, 255), 18, &font);
++
++                if clear_level_confirmation_timer > 0.0 {
++                    draw_clear_level_prompt(&clear_level_button, clear_level_confirmation_timer, clear_level_deleted_message, &font);
++                }
+             }
+ 
+             GameState::Editor => {
