@@ -1,0 +1,325 @@
+diff --git a/src/game/object_types.rs b/src/game/object_types.rs
+index 3c96723..80b59f6 100644
+--- a/src/game/object_types.rs
++++ b/src/game/object_types.rs
+@@ -13,7 +13,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 1,
+                 "Spike",
+-                "./Resources/objects/spike.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -39,7 +39,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 3,
+                 "Jump Pad",
+-                "./Resources/objects/pads/pad.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -52,7 +52,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 21,
+                 "Gravity Pad",
+-                "./Resources/objects/pads/gravity-pad.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -65,7 +65,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 4,
+                 "Jump Orb",
+-                "./Resources/objects/orbs/orb.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -78,7 +78,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 22,
+                 "Gravity Orb",
+-                "./Resources/objects/orbs/gravity-orb.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -91,7 +91,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 26,
+                 "Death Orb",
+-                "./Resources/objects/orbs/death-orb.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -104,7 +104,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 5,
+                 "Upside Down Portal",
+-                "./Resources/objects/portals/upside-down-portal.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -117,7 +117,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 6,
+                 "Right Side Up Portal",
+-                "./Resources/objects/portals/right-side-up-portal.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -130,7 +130,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 7,
+                 "Short Spike",
+-                "./Resources/objects/short-spike.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -143,7 +143,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 8,
+                 "Cube Portal",
+-                "./Resources/objects/portals/cube-portal.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -156,7 +156,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 9,
+                 "Ship Portal",
+-                "./Resources/objects/portals/ship-portal.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -169,7 +169,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 24,
+                 "Ball Portal",
+-                "./Resources/objects/portals/ball-portal.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -182,7 +182,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 25,
+                 "Wave Portal",
+-                "./Resources/objects/portals/wave-portal.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -195,7 +195,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 10,
+                 "Outline Block 1",
+-                "./Resources/objects/blocks/outline-block.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -212,7 +212,7 @@ pub fn create_object_types(
+                 ObjectType::new(
+                     i + 11,
+                     &format!("Outline Block {}", i + 2),
+-                    &format!("./Resources/objects/blocks/outline-block-variant{}.png", i + 1),
++                    "./Resources/objects/blocks/block.png",
+                     obj_btn_offset,
+                     obj_types.len() as u16
+                 )
+@@ -226,7 +226,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 15,
+                 "End Trigger",
+-                "./Resources/objects/triggers/end-trigger.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -239,7 +239,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 16,
+                 "Black Block",
+-                "./Resources/objects/blocks/black-block.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -252,7 +252,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 17,
+                 "0.5x speed portal",
+-                "./Resources/objects/portals/speed/05x.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -265,7 +265,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 18,
+                 "1x speed portal",
+-                "./Resources/objects/portals/speed/1x.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -278,7 +278,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 19,
+                 "2x speed portal",
+-                "./Resources/objects/portals/speed/2x.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -291,7 +291,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 20,
+                 "3x speed portal",
+-                "./Resources/objects/portals/speed/3x.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -304,7 +304,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 23,
+                 "Color Trigger",
+-                "./Resources/objects/triggers/color-trigger.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -317,7 +317,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 27,
+                 "Grid Block 1",
+-                "./Resources/objects/blocks/grid-block1.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -330,7 +330,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 28,
+                 "Grid Block 2",
+-                "./Resources/objects/blocks/grid-block2.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -343,7 +343,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 29,
+                 "Grid Block 3",
+-                "./Resources/objects/blocks/grid-block3.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -356,7 +356,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 30,
+                 "Grid Block 4",
+-                "./Resources/objects/blocks/grid-block4.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -369,7 +369,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 31,
+                 "Grid Block 5",
+-                "./Resources/objects/blocks/grid-block5.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -382,7 +382,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 32,
+                 "Grid Block 6",
+-                "./Resources/objects/blocks/grid-block6.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+@@ -395,7 +395,7 @@ pub fn create_object_types(
+             ObjectType::new(
+                 33,
+                 "Grid Block 7",
+-                "./Resources/objects/blocks/grid-block7.png",
++                "./Resources/objects/blocks/block.png",
+                 obj_btn_offset,
+                 obj_types.len() as u16
+             )
+diff --git a/src/main.rs b/src/main.rs
+index 80f64f4..d12c7ea 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -822,31 +822,31 @@ async fn main() {
+ 
+     println!("Loading textures...");
+     // Misc textures
+-    let default_bg_no_gradient = load_texture("./Resources/default-bg-no-gradient.png")
++    let default_bg_no_gradient = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load background texture");
+-    let default_bg = load_texture("./Resources/default-bg.png")
++    let default_bg = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load background texture");
+-    let grnd_texture = load_texture("./Resources/ground.png")
++    let grnd_texture = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load ground texture");
+-    let star_texture = load_texture("./Resources/star.png")
++    let star_texture = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load star texture");
+-    let downloads_texture = load_texture("./Resources/downloads.png")
++    let downloads_texture = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load downloads texture");
+-    let like_texture = load_texture("./Resources/like.png")
++    let like_texture = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load like texture");
+-    let dislike_texture = load_texture("./Resources/dislike.png")
++    let dislike_texture = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load dislike texture");
+-    let logo_texture = load_texture("./Resources/logo.png")
++    let logo_texture = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load logo texture");
+ 
+     // Icon textures
+-    let cube_texture = load_texture("./Resources/icons/cube.png")
++    let cube_texture = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load cube texture");
+-    let ship_texture = load_texture("./Resources/icons/ship.png")
++    let ship_texture = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load ship texture");
+-    let ball_texture = load_texture("./Resources/icons/ball.png")
++    let ball_texture = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load ball texture");
+-    let wave_texture = load_texture("./Resources/icons/wave.png")
++    let wave_texture = load_texture("./Resources/objects/blocks/block.png")
+         .await.expect("Failed to load wave texture");
+ 
+     let mut difficulties: Vec<Texture2D> = vec![];
+@@ -854,9 +854,9 @@ async fn main() {
+     // This just puts all the difficulty face textures into a vec
+     // This is so the game can easily show difficulties
+     println!("Loading difficulty faces...");
+-    for i in 0..11 {
++    for _ in 0..11 {
+         difficulties.push(
+-            load_texture(&format!("./Resources/difficulties/{}.png", i))
++            load_texture("./Resources/objects/blocks/block.png")
+                 .await.expect("Failed to load difficulty face")
+         );
+     }
